@@ -308,7 +308,14 @@ with tab1:
                     "status": "Not OK"
                 }
 
-                res = requests.post(GSHEET_URL, json=payload, timeout=45)
+                # text/plain header Google Apps Script redirect पर POST payload को सुरक्षित रखता है
+                res = requests.post(
+                    GSHEET_URL,
+                    data=json.dumps(payload),
+                    headers={"Content-Type": "text/plain;charset=utf-8"},
+                    timeout=60,
+                    allow_redirects=True
+                )
                 p_bar.progress(100, text="100% — पूर्ण!")
 
                 if res.status_code == 200 and '"created"' in res.text:
@@ -322,10 +329,10 @@ with tab1:
                     st.rerun()
                 else:
                     p_bar.empty()
-                    st.error(f"❌ सबमिट विफल रहा। उत्तर: {res.text[:250]}")
+                    st.error(f"❌ सबमिट विफल रहा (HTTP {res.status_code})। सर्वर उत्तर: {res.text[:350]}")
             except Exception as e:
                 p_bar.empty()
-                st.error(f"❌ त्रुटि: {e}")
+                st.error(f"❌ नेटवर्क/कनेक्शन त्रुटि: {e}")
 
 with tab2:
     st.subheader("Google Sheet में दर्ज सभी पत्रों की स्थिति")
@@ -340,6 +347,6 @@ with tab2:
             else:
                 st.info("अभी तक कोई एंट्री दर्ज नहीं है।")
         else:
-            st.warning(f"डेटा लोड नहीं हो सका। उत्तर: {res.text[:200]}")
+            st.warning(f"डेटा लोड नहीं हो सका। उत्तर: {res.text[:250]}")
     except Exception as e:
         st.error(f"डेटा लाने में समस्या: {e}")
