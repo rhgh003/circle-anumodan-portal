@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 GSHEET_URL = "https://script.google.com/macros/s/AKfycbzMTG9igKf6BsFwtl-KhDmeDFK80j-nr4vUi0Lf0wx9fGMTejDpglpS22ELGK4Tjaw/exec"
+MAX_PDF_KB = 300
 
 st.set_page_config(page_title="Circle Anumodan Portal - EDC Barabanki", layout="wide")
 st.title("🏛️ Circle Anumodan Portal — कार्यालय अधीक्षण अभियन्ता, वि०वि०म० बाराबंकी")
@@ -254,34 +255,35 @@ with tab1:
         dhanrashi = st.text_input("कुल धनराशि (रु०)", key=f"dhan_{fid}")
 
     supp_upload = st.file_uploader(
-        "📎 संलग्नक PDF अपलोड करें (प्राक्कलन / टी०सी० / आवेदन आदि — केवल PDF)",
+        f"📎 संलग्नक PDF अपलोड करें (अधिकतम {MAX_PDF_KB} KB — केवल PDF)",
         type=["pdf"],
+        max_upload_size=1,
         key=f"supp_pdf_{fid}"
     )
+
+    pdf_too_large = False
     if supp_upload is not None:
-        st.caption(f"📄 चयनित फ़ाइल: **{supp_upload.name}** ({round(supp_upload.size / 1024, 1)} KB)")
+        file_kb = round(supp_upload.size / 1024, 1)
+        if file_kb > MAX_PDF_KB:
+            pdf_too_large = True
+            st.error(f"❌ चुनी गई फ़ाइल **{supp_upload.name}** का साइज **{file_kb} KB** है, जो **{MAX_PDF_KB} KB** की सीमा से अधिक है। कृपया PDF को कंप्रेस करके 300 KB से कम की फ़ाइल अपलोड करें।")
+        else:
+            st.success(f"📄 चयनित फ़ाइल: **{supp_upload.name}** ({file_kb} KB) — अपलोड के लिए उपयुक्त")
 
     st.markdown("---")
     if st.button("🚀 मण्डल कार्यालय को भेजें (Submit Entry)", type="primary"):
         if not naam.strip():
             st.error("⚠️ कृपया 'संयोजन / आवेदक का नाम' ज़रूर भरें।")
+        elif pdf_too_large:
+            st.error(f"⚠️ कृपया पहले {MAX_PDF_KB} KB से छोटी PDF फ़ाइल चुनें (या बड़ी फ़ाइल हटा दें)।")
         else:
             p_bar = st.progress(10, text="10% — डेटा तैयार किया जा रहा है...")
             try:
-                supp_b64 = ""
-                supp_name = ""
-                if supp_upload is not None:
-                    p_bar.progress(35, text="35% — Supporting PDF पढ़ी जा रही है...")
-                    supp_bytes = supp_upload.getvalue()
-                    supp_b64 = base64.b64encode(supp_bytes).decode("utf-8")
-                    safe_naam = "".join(c for c in naam if c.isalnum() or c in (" ", "_", "-")).strip() or "Doc"
-                    supp_name = f"Supp_{safe_naam}_{supp_upload.name}"
-
                 ist = timezone(timedelta(hours=5, minutes=30))
                 timestamp = datetime.now(ist).strftime("%d-%m-%Y %H:%M:%S")
 
-                p_bar.progress(65, text="65% — Google Sheet व Drive पर डेटा भेजा जा रहा है...")
-                payload = {
+                p_bar.progress(40, text="40% — Google Sheet में एंट्री दर्ज की जा रही है...")
+                payload_text = {
                     "action": "create",
                     "timestamp": timestamp,
                     "letter_choice": letter_choice,
@@ -303,36 +305,59 @@ with tab1:
                     "dispatch_date": "",
                     "pdf_name": "Pending",
                     "pdf_base64": "",
-                    "supp_name": supp_name,
-                    "supp_base64": supp_b64,
+                    "supp_name": "",
+                    "supp_base64": "",
                     "status": "Not OK"
                 }
 
-                # text/plain header Google Apps Script redirect पर POST payload को सुरक्षित रखता है
-                res = requests.post(
+                # स्टेप 1: मुख्य डेटा को सीधे GET से सेव करें (100% Redirect-proof)
+                res = requests.get(
                     GSHEET_URL,
-                    data=json.dumps(payload),
-                    headers={"Content-Type": "text/plain;charset=utf-8"},
-                    timeout=60,
-                    allow_redirects=True
+                    params={"action": "create", "payload": json.dumps(payload_text, ensure_ascii=False)},
+                    timeout=30
                 )
-                p_bar.progress(100, text="100% — पूर्ण!")
 
                 if res.status_code == 200 and '"created"' in res.text:
                     resp_json = res.json()
                     sr_no = resp_json.get("sr_no", "")
+                    supp_status_note = ""
+
+                    # स्टेप 2: यदि 300 KB तक की PDF चुनी गई है तो उसे अलग से अपलोड करें
+                    if supp_upload is not None:
+                        p_bar.progress(75, text="75% — Supporting PDF Drive पर अपलोड हो रही है...")
+                        supp_bytes = supp_upload.getvalue()
+                        supp_b64 = base64.b64encode(supp_bytes).decode("utf-8")
+                        safe_naam = "".join(c for c in naam if c.isalnum() or c in (" ", "_", "-")).strip() or "Doc"
+                        supp_name = f"Supp_{safe_naam}_{supp_upload.name}"
+
+                        res_pdf = requests.post(
+                            GSHEET_URL,
+                            data=json.dumps({
+                                "action": "attach_supp",
+                                "sr_no": sr_no,
+                                "supp_name": supp_name,
+                                "supp_base64": supp_b64
+                            }),
+                            headers={"Content-Type": "text/plain;charset=utf-8"},
+                            timeout=45
+                        )
+                        if res_pdf.status_code == 200 and '"attached"' in res_pdf.text:
+                            supp_status_note = " एवं संलग्नक PDF भी जुड़ गई है।"
+                        else:
+                            supp_status_note = " (⚠️ एंट्री सेव हो गई है, लेकिन PDF अपलोड नहीं हो सकी।)"
+
+                    p_bar.progress(100, text="100% — पूर्ण!")
                     st.session_state["last_submitted_msg"] = (
-                        f"✅ एंट्री सफलतापूर्वक सबमिट हो गई है! आपका क्र. सं. (Serial No.): **{sr_no}** है। "
-                        f"सभी बॉक्सेस अगली एंट्री के लिए खाली कर दिए गए हैं।"
+                        f"✅ एंट्री सफलतापूर्वक सबमिट हो गई है! आपका क्र. सं. (Serial No.): **{sr_no}** है{supp_status_note}"
                     )
                     reset_all_fields()
                     st.rerun()
                 else:
                     p_bar.empty()
-                    st.error(f"❌ सबमिट विफल रहा (HTTP {res.status_code})। सर्वर उत्तर: {res.text[:350]}")
+                    st.error(f"❌ सबमिट विफल रहा (HTTP {res.status_code})। सर्वर उत्तर: {res.text[:300]}")
             except Exception as e:
                 p_bar.empty()
-                st.error(f"❌ नेटवर्क/कनेक्शन त्रुटि: {e}")
+                st.error(f"❌ त्रुटि: {e}")
 
 with tab2:
     st.subheader("Google Sheet में दर्ज सभी पत्रों की स्थिति")
