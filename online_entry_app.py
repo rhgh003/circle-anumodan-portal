@@ -1,12 +1,10 @@
 import streamlit as st
 import streamlit.components.v1 as components
 import requests
-import base64
 import json
 from datetime import datetime, timedelta, timezone
 
 GSHEET_URL = "https://script.google.com/macros/s/AKfycbzMTG9igKf6BsFwtl-KhDmeDFK80j-nr4vUi0Lf0wx9fGMTejDpglpS22ELGK4Tjaw/exec"
-MAX_PDF_KB = 300
 
 st.set_page_config(page_title="Circle Anumodan Portal - EDC Barabanki", layout="wide")
 st.title("🏛️ Circle Anumodan Portal — कार्यालय अधीक्षण अभियन्ता, वि०वि०म० बाराबंकी")
@@ -22,156 +20,78 @@ def reset_all_fields():
 
 fid = st.session_state["form_reset_id"]
 
-KRUTI_PAIRS = [
-    ("ñ", ""), ("Q+Z", "फ़्"), ("sas", "सा"), ("aa", "ा"), (")Z", "र्द्ध"), ("ZZ", "ज़"),
-    ("‘", "\""), ("’", "\""), ("“", "'"), ("”", "'"), ("å", "०"), ("ƒ", "१"),
-    ("„", "२"), ("…", "३"), ("†", "४"), ("‡", "५"), ("ˆ", "६"), ("‰", "७"),
-    ("Š", "८"), ("‹", "९"), ("¶+", "फ़्"), ("d+", "क़"), ("[+k", "ख़"), ("[+", "ख़्"),
-    ("x+", "ग़"), ("T+", "ज़्"), ("t+", "ज़"), ("M+", "ड़"), ("<+", "ढ़"), ("Q+", "फ़"),
-    (";+", "य़"), ("j+", "ऱ"), ("u+", "ऩ"), ("Ùk", "त्त"), ("Ù", "त्त्"), ("ä", "क्त"),
-    ("–", "दृ"), ("—", "कृ"), ("é", "न्न"), ("™", "न्न्"), ("=kk", "=k"), ("f=k", "f="),
-    ("à", "ह्न"), ("á", "ह्य"), ("â", "हृ"), ("ã", "ह्म"), ("ºz", "ह्र"), ("º", "ह्"),
-    ("í", "द्द"), ("{k", "क्ष"), ("{", "क्ष्"), ("=", "त्र"), ("«", "त्र्"), ("Nî", "छ्य"),
-    ("Vî", "ट्य"), ("Bî", "ठ्य"), ("Mî", "ड्य"), ("<î", "ढ्य"), ("|", "द्य"), ("K", "ज्ञ"),
-    ("}", "द्व"), ("J", "श्र"), ("Vª", "ट्र"), ("Mª", "ड्र"), ("<ªª", "ढ्र"), ("Nª", "छ्र"),
-    ("Ø", "क्र"), ("Ý", "फ्र"), ("nzZ", "र्द्र"), ("æ", "द्र"), ("ç", "प्र"), ("Á", "प्र"),
-    ("xz", "ग्र"), ("#", "रु"), (":", "रू"), ("v‚", "ऑ"), ("vks", "ओ"), ("vkS", "औ"),
-    ("vk", "आ"), ("v", "अ"), ("b±", "ईं"), ("Ã", "ई"), ("bZ", "ई"), ("b", "इ"),
-    ("m", "उ"), ("Å", "ऊ"), (",s", "ऐ"), (",", "ए"), ("_", "ऋ"), ("ô", "क्क"),
-    ("d", "क"), ("Dk", "क"), ("D", "क्"), ("[k", "ख"), ("[", "ख्"), ("x", "ग"),
-    ("Xk", "ग"), ("X", "ग्"), ("?k", "घ"), ("?", "घ्"), ("³", "ङ"), ("pk", "च"),
-    ("p", "च्"), ("N", "छ"), ("t", "ज"), ("Tk", "ज"), ("T", "ज्"), (">", "झ"),
-    ("÷", "झ्"), ("¥", "ञ"), ("ê", "ट्ट"), ("ë", "ट्ठ"), ("V", "ट"), ("B", "ठ"),
-    ("ì", "ड्ड"), ("ï", "ड्ढ"), ("M+", "ड़"), ("<+", "ढ़"), ("M", "ड"), ("<", "ढ"),
-    (".k", "ण"), (".", "ण्"), ("r", "त"), ("Rk", "त"), ("R", "त्"), ("Fk", "थ"),
-    ("F", "थ्"), ("n", "द"), ("/", "ध"), ("èk", "ध"), ("è", "ध्"), ("u", "न"),
-    ("Uk", "न"), ("U", "न्"), ("i", "प"), ("Ik", "प"), ("I", "प्"), ("Q", "फ"),
-    ("¶", "फ्"), ("c", "ब"), ("Ck", "ब"), ("C", "ब्"), ("Hk", "भ"), ("H", "भ्"),
-    ("e", "म"), ("Ek", "म"), ("E", "म्"), (";", "य"), ("¸", "य्"), ("j", "र"),
-    ("y", "ल"), ("Yk", "ल"), ("Y", "ल्"), ("G", "ळ"), ("o", "व"), ("Ok", "व"),
-    ("O", "व्"), ("'k", "श"), ("'", "श्"), ("\"k", "ष"), ("\"", "ष्"), ("l", "स"),
-    ("Lk", "स"), ("L", "स्"), ("g", "ह"), ("È", "ीं"), ("z", "्र"), ("Ì", "द्द"),
-    ("Í", "ट्ट"), ("Î", "ट्ठ"), ("Ï", "ड्ड"), ("Ñ", "कृ"), ("Ò", "भ"), ("Ó", "्य"),
-    ("Ô", "ड्ढ"), ("Ö", "झ्"), ("Ø", "क्र"), ("Ù", "त्त्"), ("Ú", "फ्र"), ("Û", "्य"),
-    ("Ü", "श्व"), ("Ý", "फ्र"), ("Þ", "क्ष्"), ("ß", "द्व"), ("à", "ह्न"), ("á", "ह्य"),
-    ("â", "हृ"), ("ã", "ह्म"), ("ä", "क्त"), ("å", "०"), ("æ", "द्र"), ("ç", "प्र"),
-    ("è", "ध्"), ("é", "न्न"), ("ê", "ट्ट"), ("ë", "ट्ठ"), ("ì", "ड्ड"), ("í", "द्द"),
-    ("î", "्य"), ("ï", "ड्ढ"), ("ð", "ध्"), ("ñ", "",), ("ò", "़"), ("ó", "्य"),
-    ("ô", "क्क"), ("õ", "क्ष्"), ("ö", "्"), ("÷", "झ्"), ("ø", "्य"), ("ù", "ह्"),
-    ("ú", "ः"), ("û", "्र"), ("ü", "ृ"), ("ý", "्र"), ("þ", "्य"), ("ÿ", "्र"),
-    ("k", "ा"), ("h", "ी"), ("q", "ु"), ("w", "ू"), ("`", "ृ"), ("s", "े"),
-    ("S", "ै"), ("a", "ं"), ("¡", "ँ"), ("%", "ः"), ("W", "ॅ"), ("•", "ऽ"),
-    ("·", "ऽ"), ("∙", "ऽ"), ("·", "ऽ"), ("+", "़"), ("\\", "?"), ("~", "्"),
-    (";", "य"), ("^", "‘"), ("*", "’"), ("Þ", "“"), ("ß", "”"), ("(", ";"),
-    (")", ":"), ("-", "-"), ("/", "ध्"), ("<", "ढ"), (">", "झ"), ("=", "त्र"),
-    ("[", "ख्"), ("]", ","), ("{", "क्ष्"), ("}", "द्व"), ("|", "द्य"), ("A", "।")
-]
-
-def enable_live_hindi_typing(mode):
-    kruti_json = json.dumps(KRUTI_PAIRS)
-    js_code = f"""
+def enable_live_hindi_typing():
+    js_code = """
     <script>
-    (function() {{
+    (function() {
         const parentDoc = window.parent.document;
-        const mode = "{mode}";
-        const krutiPairs = {kruti_json};
 
-        function convertKrutiToMangal(text) {{
-            if (!text) return "";
-            let res = text.replace(/fZ/g, "Zf");
-            let arr = res.split("");
-            for (let i = 0; i < arr.length - 1; i++) {{
-                if (arr[i] === "f") {{
-                    arr[i] = arr[i + 1];
-                    arr[i + 1] = "ि";
-                    i++;
-                }}
-            }}
-            res = arr.join("");
-            for (const [k, u] of krutiPairs) {{
-                if (k) res = res.split(k).join(u);
-            }}
-            while (res.includes("Z")) {{
-                const idx = res.indexOf("Z");
-                if (idx > 0) {{
-                    res = res.slice(0, idx - 1) + "र्" + res[idx - 1] + res.slice(idx + 1);
-                }} else {{
-                    res = res.replace("Z", "र्");
-                }}
-            }}
-            return res;
-        }}
-
-        async function transliterateEnglish(text) {{
+        async function transliterateEnglish(text) {
             if (!text || !text.trim()) return "";
             if (/[\\u0900-\\u097F]/.test(text)) return text;
-            try {{
-                const url = `https://inputtools.google.com/request?text=${{encodeURIComponent(text)}}&itc=hi-t-i0-und&num=1&cp=0&cs=1&ie=utf-8&oe=utf-8&app=demopage`;
+            try {
+                const url = `https://inputtools.google.com/request?text=${encodeURIComponent(text)}&itc=hi-t-i0-und&num=1&cp=0&cs=1&ie=utf-8&oe=utf-8&app=demopage`;
                 const res = await fetch(url);
                 const data = await res.json();
                 if (data[0] === "SUCCESS") return data[1][0][1][0];
-            }} catch (e) {{}}
+            } catch (e) {}
             return text;
-        }}
+        }
 
-        function setReactInputValue(input, value) {{
+        function setReactInputValue(input, value) {
             if (!input || input.value === value) return;
             const nativeSetter = Object.getOwnPropertyDescriptor(window.parent.HTMLInputElement.prototype, "value").set;
             nativeSetter.call(input, value);
-            input.dispatchEvent(new Event("input", {{ bubbles: true }}));
-        }}
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
 
-        function attachHandlers() {{
+        function attachHandlers() {
             const inputs = parentDoc.querySelectorAll('input[type="text"]');
-            inputs.forEach(srcInput => {{
+            inputs.forEach(srcInput => {
                 const label = srcInput.getAttribute('aria-label') || '';
-                if (!label.includes('(Type Here)') || srcInput.dataset.modeAttached === mode) return;
+                if (!label.includes('(Type Here)') || srcInput.dataset.enHiAttached === "1") return;
 
                 const targetLabel = label.replace('(Type Here)', '(हिन्दी Output)');
-                srcInput.dataset.modeAttached = mode;
+                srcInput.dataset.enHiAttached = "1";
 
                 let debounceTimer = null;
                 let latestReqId = 0;
 
-                srcInput.addEventListener('input', () => {{
+                srcInput.addEventListener('input', () => {
                     const val = srcInput.value;
-                    const hiInput = parentDoc.querySelector(`input[aria-label="${{targetLabel}}"]`);
+                    const hiInput = parentDoc.querySelector(`input[aria-label="${targetLabel}"]`);
                     if (!hiInput) return;
 
-                    if (!val) {{
+                    if (!val) {
                         setReactInputValue(hiInput, "");
                         return;
-                    }}
+                    }
 
-                    if (mode === "Kruti Dev 010 → Mangal") {{
-                        setReactInputValue(hiInput, convertKrutiToMangal(val));
-                    }} else if (mode === "English → Hindi") {{
-                        clearTimeout(debounceTimer);
-                        const delay = val.endsWith(' ') ? 10 : 180;
-                        debounceTimer = setTimeout(async () => {{
-                            const reqId = ++latestReqId;
-                            const hindiVal = await transliterateEnglish(val);
-                            if (reqId === latestReqId) {{
-                                const currentHi = parentDoc.querySelector(`input[aria-label="${{targetLabel}}"]`);
-                                setReactInputValue(currentHi, hindiVal);
-                            }}
-                        }}, delay);
-                    }}
-                }});
-            }});
-        }}
+                    clearTimeout(debounceTimer);
+                    const delay = val.endsWith(' ') ? 10 : 180;
+                    debounceTimer = setTimeout(async () => {
+                        const reqId = ++latestReqId;
+                        const hindiVal = await transliterateEnglish(val);
+                        if (reqId === latestReqId) {
+                            const currentHi = parentDoc.querySelector(`input[aria-label="${targetLabel}"]`);
+                            setReactInputValue(currentHi, hindiVal);
+                        }
+                    }, delay);
+                });
+            });
+        }
 
         attachHandlers();
         const observer = new MutationObserver(attachHandlers);
-        observer.observe(parentDoc.body, {{ childList: true, subtree: true }});
-    }})();
+        observer.observe(parentDoc.body, { childList: true, subtree: true });
+    })();
     </script>
     """
     components.html(js_code, height=0, width=0)
 
 typing_mode = st.radio(
     "⌨️ टाइपिंग मोड चुनें:",
-    ["English → Hindi", "Kruti Dev 010 → Mangal", "Direct Mangal (सीधे हिन्दी)"],
+    ["English → Hindi", "Direct Mangal (सीधे हिन्दी)"],
     horizontal=True
 )
 
@@ -189,8 +109,8 @@ def smart_input(label, key_prefix, placeholder_src="", placeholder_hi=""):
             hi_val = st.text_input(f"{label} (हिन्दी Output)", key=hi_key, placeholder=placeholder_hi)
         return hi_val
 
-if typing_mode != "Direct Mangal (सीधे हिन्दी)":
-    enable_live_hindi_typing(typing_mode)
+if typing_mode == "English → Hindi":
+    enable_live_hindi_typing()
 
 letter_options = [
     "पूर्ण जमा योजना",
@@ -232,8 +152,8 @@ with tab1:
         portal_name = st.selectbox("पोर्टल", portal_options, key=f"portal_{fid}")
 
     st.markdown("### 2. संयोजन एवं आवेदक का विवरण")
-    naam = smart_input("संयोजन / आवेदक का नाम *", "div_naam", placeholder_src="English या Kruti Dev में लिखें", placeholder_hi="जैसे: रमेश कुमार")
-    pata = smart_input("संयोजन स्थल / पता", "div_pata", placeholder_src="English या Kruti Dev में लिखें", placeholder_hi="जैसे: ग्राम-..., बाराबंकी")
+    naam = smart_input("संयोजन / आवेदक का नाम *", "div_naam", placeholder_src="English में लिखें", placeholder_hi="जैसे: रमेश कुमार")
+    pata = smart_input("संयोजन स्थल / पता", "div_pata", placeholder_src="English में लिखें", placeholder_hi="जैसे: ग्राम-..., बाराबंकी")
 
     b1, b2, b3, b4 = st.columns([2, 1, 2, 2])
     with b1:
@@ -245,7 +165,7 @@ with tab1:
     with b4:
         vidha = smart_input("विधा", "div_vidha", placeholder_src="LMV-2 / HV-2", placeholder_hi="जैसे: एल०एम०वी०-2")
 
-    st.markdown("### 3. टी०सी०, धनराशि एवं संलग्नक (Supporting Document)")
+    st.markdown("### 3. टी०सी० एवं धनराशि")
     t1, t2, t3 = st.columns(3)
     with t1:
         tc_patrank = st.text_input("टी०सी० पत्रांक", key=f"tc_no_{fid}")
@@ -254,35 +174,17 @@ with tab1:
     with t3:
         dhanrashi = st.text_input("कुल धनराशि (रु०)", key=f"dhan_{fid}")
 
-    supp_upload = st.file_uploader(
-        f"📎 संलग्नक PDF अपलोड करें (अधिकतम {MAX_PDF_KB} KB — केवल PDF)",
-        type=["pdf"],
-        max_upload_size=1,
-        key=f"supp_pdf_{fid}"
-    )
-
-    pdf_too_large = False
-    if supp_upload is not None:
-        file_kb = round(supp_upload.size / 1024, 1)
-        if file_kb > MAX_PDF_KB:
-            pdf_too_large = True
-            st.error(f"❌ चुनी गई फ़ाइल **{supp_upload.name}** का साइज **{file_kb} KB** है, जो **{MAX_PDF_KB} KB** की सीमा से अधिक है। कृपया PDF को कंप्रेस करके 300 KB से कम की फ़ाइल अपलोड करें।")
-        else:
-            st.success(f"📄 चयनित फ़ाइल: **{supp_upload.name}** ({file_kb} KB) — अपलोड के लिए उपयुक्त")
-
     st.markdown("---")
     if st.button("🚀 मण्डल कार्यालय को भेजें (Submit Entry)", type="primary"):
         if not naam.strip():
             st.error("⚠️ कृपया 'संयोजन / आवेदक का नाम' ज़रूर भरें।")
-        elif pdf_too_large:
-            st.error(f"⚠️ कृपया पहले {MAX_PDF_KB} KB से छोटी PDF फ़ाइल चुनें (या बड़ी फ़ाइल हटा दें)।")
         else:
-            p_bar = st.progress(10, text="10% — डेटा तैयार किया जा रहा है...")
+            p_bar = st.progress(20, text="20% — डेटा तैयार किया जा रहा है...")
             try:
                 ist = timezone(timedelta(hours=5, minutes=30))
                 timestamp = datetime.now(ist).strftime("%d-%m-%Y %H:%M:%S")
 
-                p_bar.progress(40, text="40% — Google Sheet में एंट्री दर्ज की जा रही है...")
+                p_bar.progress(50, text="50% — Google Sheet में एंट्री दर्ज की जा रही है...")
                 payload_text = {
                     "action": "create",
                     "timestamp": timestamp,
@@ -310,7 +212,6 @@ with tab1:
                     "status": "Not OK"
                 }
 
-                # स्टेप 1: मुख्य डेटा को सीधे GET से सेव करें (100% Redirect-proof)
                 res = requests.get(
                     GSHEET_URL,
                     params={"action": "create", "payload": json.dumps(payload_text, ensure_ascii=False)},
@@ -320,35 +221,9 @@ with tab1:
                 if res.status_code == 200 and '"created"' in res.text:
                     resp_json = res.json()
                     sr_no = resp_json.get("sr_no", "")
-                    supp_status_note = ""
-
-                    # स्टेप 2: यदि 300 KB तक की PDF चुनी गई है तो उसे अलग से अपलोड करें
-                    if supp_upload is not None:
-                        p_bar.progress(75, text="75% — Supporting PDF Drive पर अपलोड हो रही है...")
-                        supp_bytes = supp_upload.getvalue()
-                        supp_b64 = base64.b64encode(supp_bytes).decode("utf-8")
-                        safe_naam = "".join(c for c in naam if c.isalnum() or c in (" ", "_", "-")).strip() or "Doc"
-                        supp_name = f"Supp_{safe_naam}_{supp_upload.name}"
-
-                        res_pdf = requests.post(
-                            GSHEET_URL,
-                            data=json.dumps({
-                                "action": "attach_supp",
-                                "sr_no": sr_no,
-                                "supp_name": supp_name,
-                                "supp_base64": supp_b64
-                            }),
-                            headers={"Content-Type": "text/plain;charset=utf-8"},
-                            timeout=45
-                        )
-                        if res_pdf.status_code == 200 and '"attached"' in res_pdf.text:
-                            supp_status_note = " एवं संलग्नक PDF भी जुड़ गई है।"
-                        else:
-                            supp_status_note = " (⚠️ एंट्री सेव हो गई है, लेकिन PDF अपलोड नहीं हो सकी।)"
-
                     p_bar.progress(100, text="100% — पूर्ण!")
                     st.session_state["last_submitted_msg"] = (
-                        f"✅ एंट्री सफलतापूर्वक सबमिट हो गई है! आपका क्र. सं. (Serial No.): **{sr_no}** है{supp_status_note}"
+                        f"✅ एंट्री सफलतापूर्वक सबमिट हो गई है! आपका क्र. सं. (Serial No.): **{sr_no}** है।"
                     )
                     reset_all_fields()
                     st.rerun()
